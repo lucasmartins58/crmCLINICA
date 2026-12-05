@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="CRM Clínica">
+  <!-- Selo neutro do projeto: anel dourado + funil estilizado (vendas) sobre fundo escuro -->
+  <circle cx="32" cy="32" r="30" fill="#221E3D"/>
+  <circle cx="32" cy="32" r="26.5" fill="none" stroke="#C9A45C" stroke-width="2.5"/>
+  <path d="M18 21h28l-10 12v9l-8 4V33z" fill="#C9A45C"/>
+  <circle cx="44" cy="44" r="5" fill="#F7F6FB"/>
+  <path d="M41.6 44l1.7 1.7 3.1-3.3" fill="none" stroke="#221E3D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

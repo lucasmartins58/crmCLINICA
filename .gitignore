@@ -1,0 +1,22 @@
+# Segredos / ambiente (NUNCA versionar)
+sistema/config.local.php
+.env
+*.env
+
+# Dumps e dados (os .sql versionados são só estrutura e o seed)
+*.dump
+backup*.sql
+*.xlsx
+*.csv
+
+# Logs e arquivos temporários
+*.log
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Editores e ferramentas
+.vscode/
+.idea/
+.claude/
+node_modules/
