@@ -5,12 +5,151 @@
 ================================================================
  - Carrega o config e aplica os cabeçalhos de segurança
  - pagina_inicio($titulo, $ativa) / pagina_fim(): esqueleto HTML,
-   menu lateral retrátil (recolhe/fixa),
+   menu lateral retrátil, identidade visual por contexto,
    faixa "você está dentro da clínica X" e mensagens flash
 ================================================================
 */
 require_once __DIR__ . '/../config.php';
 headers_seguranca();
+
+/*
+ ---------------------------------------------------------------
+ IDENTIDADE VISUAL POR CONTEXTO
+ ---------------------------------------------------------------
+  - Agência: visual padrão do produto (azul/dourado + selo "CRM Clínica")
+  - Clínicas: identidade de CADA clínica (empresas.cor_primaria, cor_destaque,
+    fonte, frase e slug). Logo próprio em assets/clinicas/<slug>.(svg|png|webp)
+    ou, sem arquivo, um monograma com as iniciais desenhado pelo sistema.
+    Clínica sem cores definidas usa o visual genérico (azul/dourado + selo).
+  As classes das telas são sempre as mesmas (bg-marca-ink, text-marca-gold…);
+  só os VALORES das cores mudam conforme o contexto.
+*/
+
+/** Fontes oferecidas para o nome da clínica (Google Fonts, peso 400). */
+const FONTES_CLINICA = ['Cormorant Garamond', 'Playfair Display', 'Marcellus', 'Josefin Sans', 'Cinzel', 'Lora', 'DM Serif Display', 'Montserrat'];
+
+/** Mistura duas cores #RRGGBB (t=0 -> a, t=1 -> b). */
+function misturar_cor($a, $b, $t) {
+    $ca = sscanf($a, '#%02x%02x%02x'); $cb = sscanf($b, '#%02x%02x%02x');
+    return sprintf('#%02X%02X%02X', ...array_map(function ($x, $y) use ($t) { return (int)round($x + ($y - $x) * $t); }, $ca, $cb));
+}
+
+/** Linha da empresa em contexto (com cache por requisição). */
+function empresa_contexto() {
+    static $cache = [];
+    $id = empresa_id();
+    if (!$id) return null;
+    if (!array_key_exists($id, $cache)) {
+        $st = conectar()->prepare('SELECT * FROM empresas WHERE id = ?');
+        $st->execute([$id]);
+        $cache[$id] = $st->fetch() ?: null;
+    }
+    return $cache[$id];
+}
+
+/** A clínica tem identidade própria configurada? */
+function tem_identidade($e) {
+    return $e && preg_match('/^#[0-9A-Fa-f]{6}$/', (string)$e['cor_primaria']) && preg_match('/^#[0-9A-Fa-f]{6}$/', (string)$e['cor_destaque']);
+}
+
+/** Paleta do painel derivada das duas cores da clínica. */
+function paleta_clinica($e) {
+    $p = strtoupper($e['cor_primaria']); $d = strtoupper($e['cor_destaque']);
+    return ['ink' => misturar_cor($p, '#000000', .38), 'navy' => $p, 'gold' => $d,
+            'golddark' => misturar_cor($d, '#000000', .45), 'light' => misturar_cor($d, '#FFFFFF', .9)];
+}
+
+/** URL do Google Fonts para a fonte da clínica (ou null). */
+function link_fonte($fonte) {
+    if (!in_array($fonte, FONTES_CLINICA, true)) return null;
+    return 'https://fonts.googleapis.com/css2?family=' . str_replace(' ', '+', $fonte) . '&display=swap';
+}
+
+/** Logo próprio da clínica (arquivo em assets/clinicas/<slug>.*), ou null. */
+function logo_clinica($e) {
+    if (!$e || empty($e['slug'])) return null;
+    foreach (['svg', 'png', 'webp', 'jpg', 'jpeg'] as $ext) {
+        if (is_file(__DIR__ . "/../assets/clinicas/{$e['slug']}.$ext")) return "../assets/clinicas/{$e['slug']}.$ext";
+    }
+    return null;
+}
+
+/** Iniciais para o monograma: ignora "Clínica", "Instituto", "Studio", "de"... */
+function iniciais_marca($nome) {
+    $palavras = array_values(array_filter(preg_split('/\s+/u', trim((string)$nome)), function ($w) {
+        return !in_array(mb_strtolower($w), ['clínica', 'clinica', 'instituto', 'studio', 'espaço', 'centro', 'de', 'da', 'do', 'das', 'dos', 'e'], true);
+    }));
+    if (!$palavras) $palavras = [$nome];
+    $ini = mb_substr($palavras[0], 0, 1) . (isset($palavras[1]) ? mb_substr($palavras[1], 0, 1) : '');
+    return mb_strtoupper($ini);
+}
+
+/**
+ * Monograma SVG da clínica (círculo duplo + iniciais na fonte dela).
+ * $sobreEscuro: true = traço no destaque e letras brancas (login, menu); false = tudo na cor primária.
+ */
+function monograma_svg($e, $tam = 64, $sobreEscuro = true) {
+    $p = e($e['cor_primaria'] ?: '#221E3D'); $d = e($e['cor_destaque'] ?: '#C9A45C');
+    $linha = $sobreEscuro ? $d : $p; $letra = $sobreEscuro ? '#FFFFFF' : $p;
+    $fonte = e(in_array($e['fonte'] ?? '', FONTES_CLINICA, true) ? $e['fonte'] : 'Georgia');
+    $ini = e(iniciais_marca($e['nome']));
+    $tamFonte = mb_strlen(iniciais_marca($e['nome'])) > 1 ? 34 : 42;
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="' . (int)$tam . '" height="' . (int)$tam . '" role="img" aria-label="' . e($e['nome']) . '">'
+         . '<circle cx="50" cy="50" r="47" fill="none" stroke="' . $linha . '" stroke-width="2"/>'
+         . '<circle cx="50" cy="50" r="41" fill="none" stroke="' . $linha . '" stroke-width=".8" opacity=".7"/>'
+         . '<text x="50" y="50" dy=".35em" text-anchor="middle" font-family="\'' . $fonte . '\', Georgia, serif" font-size="' . $tamFonte . '" letter-spacing="1" fill="' . $letra . '">' . $ini . '</text>'
+         . '</svg>';
+}
+
+/** Tema do contexto atual: paleta + logos. */
+function tema() {
+    $e = contexto_eh_agencia() ? null : empresa_contexto();   // a agência usa o visual padrão
+    if (tem_identidade($e)) {
+        $logo = logo_clinica($e);
+        return [
+            'marca'   => 'clinica',
+            'nome'    => $e['nome'],
+            'cores'   => paleta_clinica($e),
+            'empresa' => $e,
+            'logo'    => $logo,
+            // ícone da aba: logo próprio, ou o monograma como SVG embutido
+            'icone'   => $logo ?: 'data:image/svg+xml;base64,' . base64_encode(str_replace('#FFFFFF', $e['cor_primaria'], monograma_svg($e, 64, false))),
+            'textura' => null,
+            'fonte'   => in_array($e['fonte'], FONTES_CLINICA, true) ? $e['fonte'] : null,
+        ];
+    }
+    return [
+        'marca'  => 'generico',
+        'nome'   => 'CRM Clínica',
+        'cores'  => ['ink' => '#16132A', 'navy' => '#221E3D', 'gold' => '#C9A45C', 'golddark' => '#A9853F', 'light' => '#F7F6FB'],
+        'simbolo'=> '../assets/selo.svg',
+        'simbolo_claro' => '../assets/selo.svg',
+        'icone'  => '../assets/selo.svg',
+        'textura'=> null,
+        'fonte'  => null,
+    ];
+}
+
+/** Fundo do menu lateral: na clínica, um degradê nas cores dela; no padrão, a cor sólida. */
+function estilo_menu() {
+    $t = tema();
+    if ($t['marca'] === 'clinica') {
+        return 'background-image:linear-gradient(170deg,' . e($t['cores']['navy']) . ' 0%,' . e($t['cores']['ink']) . ' 70%);';
+    }
+    return '';
+}
+
+/** Marca do topo do menu (fundo escuro) e da barra do celular (fundo claro). */
+function marca_html($fundoEscuro = true) {
+    $t = tema();
+    if ($t['marca'] === 'clinica') {
+        $e = $t['empresa'];
+        $icone = $t['logo'] ? '<img src="' . e($t['logo']) . '" alt="" class="h-8 w-8 object-contain flex-shrink-0">' : monograma_svg($e, 32, $fundoEscuro);
+        $fonte = $t['fonte'] ? "font-family:'" . e($t['fonte']) . "',Georgia,serif;" : '';
+        return '<span class="flex-shrink-0">' . $icone . '</span><span class="text-lg leading-tight truncate" style="' . $fonte . '">' . e($e['nome']) . '</span>';
+    }
+    return '<img src="../assets/selo.svg" alt="" class="w-7 h-7 flex-shrink-0"><span class="font-display font-extrabold text-lg whitespace-nowrap">CRM Clínica</span>';
+}
 
 /** Atividades atrasadas + de hoje do usuário (ou sem responsável) — o número vermelho no menu. */
 function contador_atividades() {
@@ -54,18 +193,20 @@ function pagina_inicio($titulo, $ativa = '') {
     $nome  = $_SESSION['nome'] ?? 'Usuário';
     $papel = eh_admin() ? 'Administrador' : 'Atendente';
     $flash = pegar_flash();
+    $tema  = tema();
     ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= e($titulo) ?> | CRM Clínica</title>
-    <link rel="icon" type="image/svg+xml" href="../assets/selo.svg">
+    <title><?= e($titulo) ?> | <?= e($tema['nome']) ?></title>
+    <link rel="icon" href="<?= e($tema['icone']) ?>">
+    <?php if (!empty($tema['fonte'])): ?><link href="<?= e(link_fonte($tema['fonte'])) ?>" rel="stylesheet"><?php endif; ?>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = { theme: { extend: {
-            colors: { marca: { ink:'#16132A', navy:'#221E3D', gold:'#C9A45C', golddark:'#A9853F', light:'#F7F6FB' } },
+            colors: { marca: <?= json_encode($tema['cores']) ?> },
             fontFamily: { sans: ['Inter','sans-serif'], display: ['"Plus Jakarta Sans"','sans-serif'] }
         }}};
     </script>
@@ -96,18 +237,17 @@ function pagina_inicio($titulo, $ativa = '') {
     <!-- Barra superior (celular) -->
     <div class="md:hidden fixed top-0 inset-x-0 h-16 bg-white border-b border-slate-200 z-40 flex items-center justify-between px-4">
         <button onclick="sbMobileOpen()" class="text-marca-navy text-xl w-10 h-10" aria-label="Abrir menu"><i class="fa-solid fa-bars"></i></button>
-        <span class="font-display font-extrabold text-marca-navy">CRM Clínica</span>
+        <span class="flex items-center gap-2 text-marca-navy"><?= marca_html(false) ?></span>
         <span class="w-10"></span>
     </div>
     <div id="sb-backdrop" onclick="sbMobileClose()" class="md:hidden fixed inset-0 bg-black/40 z-40 hidden"></div>
 
     <!-- Menu lateral -->
-    <aside id="sidebar" class="fixed top-0 left-0 h-screen w-60 bg-marca-ink text-white z-50 flex flex-col overflow-x-hidden">
+    <aside id="sidebar" class="fixed top-0 left-0 h-screen w-60 bg-marca-ink text-white z-50 flex flex-col overflow-x-hidden" style="<?= estilo_menu() ?>">
         <div class="flex items-center gap-2 h-16 flex-shrink-0 border-b border-white/10 px-3">
             <button onclick="sbHamburger()" title="Recolher / fixar o menu" class="w-11 h-10 rounded-lg hover:bg-white/10 flex items-center justify-center flex-shrink-0"><i class="fa-solid fa-bars text-lg"></i></button>
             <a href="index.php" class="sb-label flex items-center gap-2 min-w-0">
-                <img src="../assets/selo.svg" alt="" class="w-7 h-7 flex-shrink-0">
-                <span class="font-display font-extrabold text-lg whitespace-nowrap">CRM Clínica</span>
+                <?= marca_html(true) ?>
             </a>
         </div>
 

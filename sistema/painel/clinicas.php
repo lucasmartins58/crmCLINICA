@@ -21,11 +21,33 @@ $STATUS = [
 ];
 $CATEGORIAS_PADRAO = ['Consultas', 'Injetáveis', 'Tecnologias', 'Corporal', 'Outros'];
 
+/** "Clínica Alfa Estética" -> "clinica-alfa-estetica" (endereço do login). */
+function gerar_slug($txt) {
+    $txt = strtr(mb_strtolower(trim((string)$txt)), ['á'=>'a','à'=>'a','â'=>'a','ã'=>'a','ä'=>'a','é'=>'e','ê'=>'e','è'=>'e','í'=>'i','ì'=>'i','ó'=>'o','ô'=>'o','õ'=>'o','ò'=>'o','ú'=>'u','ù'=>'u','ü'=>'u','ç'=>'c','ñ'=>'n']);
+    return trim(preg_replace('/[^a-z0-9]+/', '-', $txt), '-');
+}
+
+/** Endereço público do login de uma clínica (ex.: http://localhost/crm-clinica/alfa). */
+function url_login_clinica($slug) {
+    $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+    $base  = rtrim(str_replace('\\', '/', dirname(dirname($_SERVER['SCRIPT_NAME']))), '/');
+    return ($https ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST'] . $base . '/' . $slug;
+}
+
 /** Campos do contrato/cadastro vindos do formulário. */
 function dados_clinica($STATUS) {
     $dia = (int)($_POST['dia_vencimento'] ?? 0);
     $ini = trim($_POST['inicio_contrato'] ?? '');
+    $cor = function ($k) { $v = strtoupper(trim($_POST[$k] ?? '')); return preg_match('/^#[0-9A-F]{6}$/', $v) ? $v : null; };
+    $slug = gerar_slug($_POST['slug'] ?? '') ?: gerar_slug($_POST['nome'] ?? '');
     return [
+        // identidade visual e acesso (login personalizado)
+        'slug'            => $slug !== '' ? mb_substr($slug, 0, 60) : null,
+        'cor_primaria'    => $cor('cor_primaria'),
+        'cor_destaque'    => $cor('cor_destaque'),
+        'fonte'           => in_array($_POST['fonte'] ?? '', FONTES_CLINICA, true) ? $_POST['fonte'] : null,
+        'frase'           => mb_substr(trim($_POST['frase'] ?? ''), 0, 150) ?: null,
+        // cadastro e contrato
         'nome'            => trim($_POST['nome'] ?? ''),
         'responsavel'     => trim($_POST['responsavel'] ?? '') ?: null,
         'telefone'        => trim($_POST['telefone'] ?? '') ?: null,
@@ -43,6 +65,14 @@ function dados_clinica($STATUS) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $acao = $_POST['acao'] ?? '';
     $d = dados_clinica($STATUS);
+    // o endereço do login precisa ser único e não pode colidir com pastas do sistema
+    $slugOcupado = false;
+    if ($d['slug']) {
+        $st = $pdo->prepare('SELECT id FROM empresas WHERE slug = ? AND id <> ?');
+        $st->execute([$d['slug'], (int)($_POST['id'] ?? 0)]);
+        $slugOcupado = (bool)$st->fetch() || in_array($d['slug'], ['painel', 'assets', 'database', 'index'], true);
+    }
+    if ($slugOcupado) { flash('O endereço "' . $d['slug'] . '" já está em uso. Escolha outro.', false); redirecionar('clinicas.php'); }
 
     if ($acao === 'criar') {
         $adm_nome  = trim($_POST['admin_nome'] ?? '');
@@ -134,8 +164,14 @@ pagina_inicio('Clínicas clientes', 'clinicas');
         <?php foreach ($clinicas as $c): ?>
             <tr data-busca="<?= e(mb_strtolower($c['nome'] . ' ' . $c['cidade'] . ' ' . $c['responsavel'])) ?>">
                 <td class="px-4 py-3">
-                    <p class="font-semibold"><?= e($c['nome']) ?></p>
+                    <p class="font-semibold flex items-center gap-2">
+                        <?php if (tem_identidade($c)): ?><span class="w-3 h-3 rounded-full flex-shrink-0 ring-2" style="background:<?= e($c['cor_primaria']) ?>;--tw-ring-color:<?= e($c['cor_destaque']) ?>" title="Cores da clínica"></span><?php endif; ?>
+                        <?= e($c['nome']) ?></p>
                     <p class="text-xs text-slate-500"><?= e($c['cidade'] ?: '—') ?></p>
+                    <?php if ($c['slug']): ?>
+                        <a href="<?= e(url_login_clinica($c['slug'])) ?>" target="_blank" rel="noopener" class="text-xs text-marca-golddark hover:underline" title="Tela de login personalizada da clínica">
+                            <i class="fa-solid fa-link"></i> /<?= e($c['slug']) ?></a>
+                    <?php endif; ?>
                 </td>
                 <td class="px-4 py-3 text-xs">
                     <p><?= e($c['responsavel'] ?: '—') ?></p>
@@ -187,6 +223,40 @@ pagina_inicio('Clínicas clientes', 'clinicas');
             <div><label class="block text-sm font-semibold mb-1">CNPJ / CPF</label><input name="documento" class="<?= cls_input() ?>"></div>
         </div>
 
+        <p class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Identidade visual e tela de login</p>
+        <div class="grid sm:grid-cols-5 gap-3 mb-5">
+            <div class="sm:col-span-3 space-y-3">
+                <div><label class="block text-sm font-semibold mb-1" for="cl-slug">Endereço do login</label>
+                    <div class="flex items-center rounded-lg border border-slate-300 bg-white focus-within:border-marca-gold overflow-hidden">
+                        <span class="pl-3 text-xs text-slate-400 whitespace-nowrap"><?= e(preg_replace('#/[^/]*$#', '/', url_login_clinica('x'))) ?></span>
+                        <input id="cl-slug" name="slug" placeholder="nome-da-clinica" pattern="[a-z0-9-]{2,60}" title="Letras minúsculas, números e hífen" class="flex-1 px-1 py-2 text-sm outline-none min-w-0" oninput="previa()">
+                    </div></div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label class="block text-sm font-semibold mb-1" for="cl-cor1">Cor principal</label>
+                        <input id="cl-cor1" type="color" name="cor_primaria" value="#221E3D" class="w-full h-10 rounded-lg border border-slate-300 cursor-pointer" oninput="previa()"></div>
+                    <div><label class="block text-sm font-semibold mb-1" for="cl-cor2">Cor de destaque</label>
+                        <input id="cl-cor2" type="color" name="cor_destaque" value="#C9A45C" class="w-full h-10 rounded-lg border border-slate-300 cursor-pointer" oninput="previa()"></div>
+                </div>
+                <div><label class="block text-sm font-semibold mb-1" for="cl-fonte">Fonte do nome</label>
+                    <select id="cl-fonte" name="fonte" class="<?= cls_input() ?>" onchange="previa()">
+                        <?php foreach (FONTES_CLINICA as $fo): ?><option value="<?= e($fo) ?>" style="font-family:'<?= e($fo) ?>'"><?= e($fo) ?></option><?php endforeach; ?>
+                    </select></div>
+                <div><label class="block text-sm font-semibold mb-1" for="cl-frase">Frase da tela de login</label>
+                    <input id="cl-frase" name="frase" maxlength="150" placeholder="Ex.: Estética avançada e harmonização facial" class="<?= cls_input() ?>" oninput="previa()"></div>
+            </div>
+            <!-- Prévia da tela de login -->
+            <div class="sm:col-span-2">
+                <span class="block text-sm font-semibold mb-1">Prévia</span>
+                <div id="pv" class="rounded-xl p-5 text-white h-[calc(100%-1.75rem)] min-h-[13rem] flex flex-col justify-center relative overflow-hidden">
+                    <div id="pv-mono" class="w-14 h-14 rounded-full border-2 flex items-center justify-center text-xl mb-3"></div>
+                    <p id="pv-nome" class="text-2xl leading-tight">Nome da clínica</p>
+                    <p id="pv-frase" class="text-xs mt-2"></p>
+                </div>
+            </div>
+            <p class="sm:col-span-5 text-xs text-slate-500"><i class="fa-solid fa-image"></i> Logo próprio (opcional): salve o arquivo como <code>assets/clinicas/<b id="pv-arq">endereco</b>.png</code> (ou .svg). Sem arquivo, o sistema usa o monograma com as iniciais.</p>
+        </div>
+        <link href="https://fonts.googleapis.com/css2?<?= e(implode('&', array_map(function ($f) { return 'family=' . str_replace(' ', '+', $f); }, FONTES_CLINICA))) ?>&display=swap" rel="stylesheet">
+
         <p class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Contrato com a agência</p>
         <div class="grid sm:grid-cols-4 gap-3 mb-5">
             <div><label class="block text-sm font-semibold mb-1">Mensalidade (R$)</label><input name="mensalidade" inputmode="decimal" placeholder="0,00" class="<?= cls_input() ?>"></div>
@@ -222,9 +292,39 @@ function formClinica(c){
     f.email_clinica.value = c && c.email ? c.email : '';
     f.mensalidade.value = c ? Number(c.mensalidade).toFixed(2).replace('.', ',') : '';
     f.status.value = c ? c.status : 'ativa';
+    f.slug.value = c && c.slug ? c.slug : '';
+    f.cor_primaria.value = c && c.cor_primaria ? c.cor_primaria.toLowerCase() : '#221e3d';
+    f.cor_destaque.value = c && c.cor_destaque ? c.cor_destaque.toLowerCase() : '#c9a45c';
+    f.fonte.value = c && c.fonte ? c.fonte : 'Cormorant Garamond';
+    f.frase.value = c && c.frase ? c.frase : '';
     document.getElementById('tit-clinica').textContent = c ? 'Editar clínica' : 'Nova clínica';
     document.getElementById('bloco-admin').style.display = c ? 'none' : 'block';
     f.admin_nome.required = f.admin_email.required = !c;
+    previa();
+}
+/* sugere o endereço a partir do nome enquanto o campo estiver vazio/automático */
+function slugDe(t){ return t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''); }
+document.addEventListener('input', function(ev){
+    var f = document.querySelector('#modal-clinica form');
+    if (ev.target === f.nome && (f.slug.dataset.auto !== '0') && f.id.value == 0) { f.slug.value = slugDe(f.nome.value); previa(); }
+    if (ev.target === f.slug) f.slug.dataset.auto = f.slug.value ? '0' : '1';
+});
+function iniciais(n){
+    var ign = ['clínica','clinica','instituto','studio','espaço','centro','de','da','do','das','dos','e'];
+    var p = n.trim().split(/\s+/).filter(function(w){ return ign.indexOf(w.toLowerCase()) < 0; });
+    if (!p.length) p = [n || '?'];
+    return ((p[0]||'')[0] + (p[1] ? p[1][0] : '')).toUpperCase();
+}
+function previa(){
+    var f = document.querySelector('#modal-clinica form');
+    var c1 = f.cor_primaria.value, c2 = f.cor_destaque.value, fonte = "'" + f.fonte.value + "', Georgia, serif";
+    var pv = document.getElementById('pv');
+    pv.style.background = 'linear-gradient(140deg,' + c1 + ' 0%,' + c1 + 'cc 45%, #000000 160%)';
+    var mono = document.getElementById('pv-mono');
+    mono.style.borderColor = c2; mono.style.fontFamily = fonte; mono.textContent = iniciais(f.nome.value || 'Nome Clínica');
+    var nome = document.getElementById('pv-nome'); nome.textContent = f.nome.value || 'Nome da clínica'; nome.style.fontFamily = fonte;
+    var fr = document.getElementById('pv-frase'); fr.textContent = f.frase.value; fr.style.color = c2;
+    document.getElementById('pv-arq').textContent = f.slug.value || 'endereco';
 }
 function filtrar(q){
     q = q.toLowerCase();

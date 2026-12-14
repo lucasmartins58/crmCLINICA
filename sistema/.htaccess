@@ -13,6 +13,20 @@ RedirectMatch 404 ^/(.*/)?(\.git|database)(/.*)?$
 
 Options -Indexes
 
+# --------------------------------------------------------------
+#  Endereço curto do login de cada clínica:
+#     /crm-clinica/alfa  ->  /crm-clinica/painel/login.php?c=alfa
+#  (só para nomes que não são pastas/arquivos reais; funciona em
+#   qualquer pasta de instalação, pois usa o caminho pedido)
+# --------------------------------------------------------------
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_URI} ^(.*/)[a-z0-9-]+/?$
+    RewriteRule ^([a-z0-9-]+)/?$ %1painel/login.php?c=$1 [R=302,L]
+</IfModule>
+
 <IfModule mod_headers.c>
     Header always set X-Content-Type-Options "nosniff"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"

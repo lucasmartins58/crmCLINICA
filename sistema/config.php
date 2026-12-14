@@ -183,7 +183,11 @@ function acessando_clinica() { return !empty($_SESSION['ctx_empresa_id']); }
 function contexto_eh_agencia() { return eh_agencia() && !acessando_clinica(); }
 
 function exigir_login() {
-    if (!esta_logado()) redirecionar('login.php');
+    if (!esta_logado()) {
+        // sessão expirada: volta para o login da clínica em que a pessoa entrou por último neste navegador
+        $c = (string)($_COOKIE['crm_acesso'] ?? '');
+        redirecionar(preg_match('/^[a-z0-9-]{2,60}$/', $c) ? 'login.php?c=' . $c : 'login.php');
+    }
     if (!empty($_SESSION['trocar_senha'])) {
         $atual = basename($_SERVER['SCRIPT_NAME'] ?? '');
         if ($atual !== 'senha.php' && $atual !== 'logout.php') redirecionar('senha.php?trocar=1');

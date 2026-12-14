@@ -348,6 +348,13 @@ $resAgencia = gerar_leads($agenciaCtx, ['leads' => 34, 'p' => [.62, .75, .8, .5]
 agenda_de_hoje($agenciaCtx, 3);
 
 // ================================================================ 4) CLÍNICAS
+// Identidade visual de cada clínica (login em /crm-clinica/<slug> e cores do painel) — marcas fictícias
+$IDENTIDADE = [
+    'alfa'  => ['slug' => 'alfa',  'cor_primaria' => '#7A3E4E', 'cor_destaque' => '#E9C2B4', 'fonte' => 'Cormorant Garamond', 'frase' => 'Estética avançada e harmonização facial'],
+    'beta'  => ['slug' => 'beta',  'cor_primaria' => '#3F3566', 'cor_destaque' => '#C7B8E8', 'fonte' => 'Playfair Display',   'frase' => 'Beleza com ciência e naturalidade'],
+    'gama'  => ['slug' => 'gama',  'cor_primaria' => '#1F4E6B', 'cor_destaque' => '#B9D4E3', 'fonte' => 'Marcellus',          'frase' => 'Harmonização orofacial'],
+    'delta' => ['slug' => 'delta', 'cor_primaria' => '#8A4A2F', 'cor_destaque' => '#EFC9A9', 'fonte' => 'Josefin Sans',       'frase' => 'Dermatologia e bem-estar'],
+];
 $ctxClinicas = [];
 foreach ($cfgClinicas as $chave => $c) {
     echo "Criando {$c['nome']}...\n";
@@ -356,7 +363,7 @@ foreach ($cfgClinicas as $chave => $c) {
         'nome' => $c['nome'], 'responsavel' => $c['responsavel'], 'telefone' => $c['telefone'], 'email' => $c['email'], 'cidade' => $c['cidade'],
         'mensalidade' => $c['mensalidade'], 'dia_vencimento' => $c['dia'], 'inicio_contrato' => $c['inicio'], 'status' => $c['status'],
         'observacao' => $chave === 'delta' ? 'Pausou o contrato por reforma da clínica. Previsão de retorno em 2 meses.' : null,
-    ], $usuarios, $CATALOGO, ['Consultas', 'Injetáveis', 'Tecnologias', 'Corporal', 'Outros']);
+    ] + $IDENTIDADE[$chave], $usuarios, $CATALOGO, ['Consultas', 'Injetáveis', 'Tecnologias', 'Corporal', 'Outros']);
     $res = gerar_leads($ctx, $c, ['ddd' => '11']);
     if ($c['status'] === 'ativa' && $chave !== 'gama') agenda_de_hoje($ctx, $chave === 'alfa' ? 4 : 3);
     $ctxClinicas[$chave] = $ctx + ['cfg' => $c];
