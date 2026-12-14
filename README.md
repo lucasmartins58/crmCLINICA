@@ -50,8 +50,8 @@ O CRM Clínica resolve isso com **um único sistema multi-clínica**: cada clín
 
 ```mermaid
 flowchart LR
-    A(["Equipe da agência"]) --> LA["Login da agência<br/>/crm-clinica/"]
-    C(["Equipe de cada clínica"]) --> LC["Login da clínica<br/>/crm-clinica/slug · cores e marca dela"]
+    A(["Equipe da agência"]) --> LA["Login da agência"]
+    C(["Equipe de cada clínica"]) --> LC["Login da clínica<br/>com as cores e a marca dela"]
     LA --> S{"Sessão:<br/>empresa em contexto"}
     LC --> S
     S -->|"empresa_id da clínica"| CRM["CRM da clínica<br/>funil · agenda · dashboard"]
