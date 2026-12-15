@@ -70,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'expires' => $clinica ? time() + 60 * 86400 : time() - 3600, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
 
             $pdo->prepare('UPDATE usuarios SET ultimo_login = NOW() WHERE id = ?')->execute([$u['id']]);
-            redirecionar($u['deve_trocar_senha'] ? 'senha.php?trocar=1' : 'index.php');
+            redirecionar('entrando.php?para=' . rawurlencode($u['deve_trocar_senha'] ? 'senha.php?trocar=1' : 'index.php'));   // tela de carregamento
         }
     }
 }

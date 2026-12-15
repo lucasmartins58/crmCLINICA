@@ -18,11 +18,12 @@ if (($_POST['acao'] ?? '') === 'entrar') {
         $_SESSION['ctx_empresa_id']   = (int)$c['id'];
         $_SESSION['ctx_empresa_nome'] = $c['nome'];
         $destinos = ['index.php', 'dashboard.php', 'oportunidades.php', 'atividades.php'];
-        redirecionar(in_array($_POST['destino'] ?? '', $destinos, true) ? $_POST['destino'] : 'index.php');
+        $para = in_array($_POST['destino'] ?? '', $destinos, true) ? $_POST['destino'] : 'index.php';
+        redirecionar('entrando.php?modo=clinica&para=' . rawurlencode($para));   // tela de carregamento
     }
     flash('Clínica não encontrada.', false);
     redirecionar('clinicas.php');
 }
 
 unset($_SESSION['ctx_empresa_id'], $_SESSION['ctx_empresa_nome']);
-redirecionar('clinicas.php');
+redirecionar('entrando.php?modo=agencia&para=clinicas.php');
